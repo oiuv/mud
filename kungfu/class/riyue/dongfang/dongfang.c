@@ -12,7 +12,7 @@ mixed ask_skill3();
 mixed ask_skill4();
 mixed ask_skill5();
 
-int p, j;
+private nosave object kuihua_student;
 
 void create() {
     set_name(HIR "东方不败" NOR, ({ "dongfang bubai", "dongfang", "bubai" }));
@@ -116,10 +116,10 @@ mixed ask_kuihua() {
     object ob = this_object();
     object me = this_player();
     int lv = me->query_skill("pixie-jian", 1);
+    int pct;
 
-    if (me->query_temp("teach_kh")) {
+    if (me == kuihua_student) {
         command("shake");
-
         return 1;
     }
     //转世特技六阴鬼脉免除无性限制 by 薪有所属
@@ -130,12 +130,18 @@ mixed ask_kuihua() {
             return 1;
         }
     }
+    if (me->query_skill("kuihua-mogong", 1)) {
+        // 兼顾修复前已经学会的角色；即使后来忘掉魔功，奖励也不重发。
+        me->set("received_dongfang_kuihua_reward", 1);
+        command("say 下去好好练习，别来烦我！");
+        return 1;
+    }
     if (lv < 300) {
-        if (me->query_skill("kuihua-mogong", 1)) {
-            command("say 下去好好练习，别来烦我！");
-            return 1;
-        }
         command("say 滚开！就凭你也配问这个？！");
+        return 1;
+    }
+    if (kuihua_student) {
+        tell_object(me, "东方不败正在运功，无暇理你。\n");
         return 1;
     }
 
@@ -145,31 +151,30 @@ mixed ask_kuihua() {
     tell_object(me, HIG "\n东方不败猛然尖啸一声，声音激荡刺耳，令人心驰神摇。你觉得胸口一震，一口鲜血喷出。\n" NOR);
     tell_object(me, HIC "然而你却无法捕捉到东方不败的动向！\n" NOR);
 
-    me->set_temp("teach_kh", 1);
-
     if (me->query("qi") < 2000) {
         me->unconcious();
         return 1;
     }
 
-    //me->receive_wound("qi", me->query("qi") / 2);
+    kuihua_student = me;
+    me->set_temp("teach_kh", 1);
     me->receive_wound("qi", me->query("qi") / 4);
     me->add("neili", -(2000 - lv));
     me->start_busy(2 + random(2));
-    p = (int)me->query("qi") * 100 / (int)me->query("max_qi");
-    tell_object(me, "(你" + eff_status_msg(p) + ")\n\n");
-
-    j = 0;
-
-    remove_call_out("teach_kuihua");
-    call_out("teach_kuihua", 2, me, lv);
+    pct = (int)me->query("qi") * 100 / (int)me->query("max_qi");
+    tell_object(me, "(你" + eff_status_msg(pct) + ")\n\n");
+    call_out("teach_kuihua", 2, me, lv, 1);
 
     return 1;
 }
 
-void teach_kuihua(object me, int lv) {
-    int sz;
+private void stop_teaching_kuihua(object me) {
+    me->delete_temp("teach_kh");
+    kuihua_student = 0;
+}
 
+private void teach_kuihua(object me, int lv, int step) {
+    int pct;
     string *teach_words = ({
         HIG "忽然间东方不败身法陡然加快，呼啸着在你周围旋转，你感觉胸闷气短。\n" NOR,
         HIG "霎那间一道银光闪过，东方不败手中银针顿时化分为万千幻影，缠绕在你周围，你渐渐觉得头晕目眩。\n" NOR,
@@ -177,55 +182,57 @@ void teach_kuihua(object me, int lv) {
         HIG "东方不败长袖一拂，一道银光划过，猛然间在你眼前一亮，你顿觉得胸口刺痛无比。\n" NOR,
     });
 
-    if (environment(me) != environment(this_object()))
+    if (!me || me != kuihua_student || step < 1)
         return;
+    if (environment(me) != environment(this_object()) || !living(me) ||
+        me->query_skill("pixie-jian", 1) != lv || me->query_skill("kuihua-mogong", 1)) {
+        stop_teaching_kuihua(me);
+        return;
+    }
 
-    sz = sizeof(teach_words);
-
-    tell_object(me, teach_words[random(sz)]);
+    tell_object(me, teach_words[random(sizeof(teach_words))]);
     tell_object(me, HIC "然而你却无法捕捉到东方不败的动向！\n" NOR);
 
     if (me->query("qi") <= (1400 - lv)) {
+        stop_teaching_kuihua(me);
         me->unconcious();
         return;
     }
 
     me->receive_wound("qi", 1400 - lv);
     me->add("neili", -(1600 - lv));
-    p = (int)me->query("qi") * 100 / (int)me->query("max_qi");
-    tell_object(me, "( 你" + eff_status_msg(p) + ")\n\n");
-    j++;
+    pct = (int)me->query("qi") * 100 / (int)me->query("max_qi");
+    tell_object(me, "( 你" + eff_status_msg(pct) + ")\n\n");
 
     // 能学葵花魔功了
-    if (j >= 6 + random(2)) {
+    if (step >= 6 + random(2)) {
+        stop_teaching_kuihua(me);
         message_sort(HIW "东方不败尖啸一声，又回到了原地，似乎从未离开过。\n" NOR, me);
 
         message_sort(HIW "东方不败再未有任何言语，只是玩弄着自己的指甲 ……\n" NOR, me);
 
         if (random(10) > 7) return;
 
-        write(HIM "你仔细回味刚才那惊心动魄的一幕，回想东方不败施展的各种招式，猛然间你一声长叹，"
+        tell_object(me, HIM "你仔细回味刚才那惊心动魄的一幕，回想东方不败施展的各种招式，猛然间你一声长叹，"
             "心中疑虑顿然消除 ……\n" NOR);
-        if (me->can_improve_skill("force"))
-            me->improve_skill("force", 1500000);
-        if (me->can_improve_skill("dodge"))
-            me->improve_skill("dodge", 1500000);
-        if (me->can_improve_skill("parry"))
-            me->improve_skill("parry", 1500000);
-        me->improve_skill("martial-cognize", 1500000);
+        if (!me->query("received_dongfang_kuihua_reward")) {
+            me->set("received_dongfang_kuihua_reward", 1);
+            if (me->can_improve_skill("force"))
+                me->improve_skill("force", 1500000);
+            if (me->can_improve_skill("dodge"))
+                me->improve_skill("dodge", 1500000);
+            if (me->can_improve_skill("parry"))
+                me->improve_skill("parry", 1500000);
+            me->improve_skill("martial-cognize", 1500000);
+        }
 
         me->delete_skill("pixie-jian");
-        me->delete_temp("teach_kh");
-
-        //if (me->query("can_perform/pixie-jian/po"))
-        //         me->set("can_perform/kuihua-mogong/qiong", 1);
         me->set_skill("kuihua-mogong", 250 + (lv - 300) / 2);
         tell_object(me, HIG "你学会了「葵花魔功」！\n" NOR);
         return;
     }
 
-    remove_call_out("teach_kuihua");
-    call_out("teach_kuihua", 3, me, lv);
+    call_out("teach_kuihua", 3, me, lv, step + 1);
 
 }
 

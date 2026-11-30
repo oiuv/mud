@@ -1,0 +1,110 @@
+// Original ask and delayed teaching, with only RNG and timer delays controlled in the test copy.
+private object arena, teacher, veteran, student;
+private function done;
+private string gains_before;
+
+void check(int ok, string label) { master()->check(ok, "kuihua " + label); }
+
+string gains(object who) {
+    mapping learned = who->query_learned() || ([]);
+    mixed *values = ({});
+
+    foreach (string skill in ({ "martial-cognize", "force", "dodge", "parry" }))
+        values += ({ who->query_skill(skill, 1), learned[skill] });
+    return save_variable(values);
+}
+
+object make_student() {
+    object who = arena->actor();
+
+    who->set("gender", "无性");
+    foreach (string skill in ({ "pixie-jian", "force", "dodge", "parry" }))
+        who->set_skill(skill, 300);
+    return who;
+}
+
+void ask(object who) {
+    check(who->invoke((: call_other, "/cmds/std/ask", "main", who,
+        "dongfang bubai about 葵花魔功" :)) == 1, "original ask answers");
+}
+
+void verify_relearn() {
+    check(student->query_skill("kuihua-mogong", 1) == 250 &&
+        !student->query_skill("pixie-jian", 1) && gains(student) == gains_before,
+        "forgetting magic allows relearning without a second reward");
+    evaluate(done);
+}
+
+void verify_success() {
+    check(student->query_skill("kuihua-mogong", 1) == 250 &&
+        !student->query_skill("pixie-jian", 1) && !student->query_temp("teach_kh"),
+        "original 300-to-250 conversion completes and clears state");
+    check(student->query_skill("martial-cognize", 1) == 1 &&
+        student->query_skill("force", 1) == 301 && student->query_skill("dodge", 1) == 301 &&
+        student->query_skill("parry", 1) == 301,
+        "first completion gives the four original rewards");
+    gains_before = gains(student);
+    student->delete_skill("kuihua-mogong");
+    student->set_skill("pixie-jian", 300);
+    ask(student);
+    call_out("verify_relearn", 1);
+}
+
+void verify_random_refusal() {
+    check(!student->query_temp("teach_kh") && gains(student) == gains_before &&
+        student->query_skill("pixie-jian", 1) == 300 && !student->query_skill("kuihua-mogong", 1),
+        "failed roll releases the lesson and gives no reward");
+    "/tests/control"->reset(0, ({}));
+    ask(student);
+    call_out("verify_success", 1);
+}
+
+void verify_departure() {
+    check(!student->query_temp("teach_kh") && gains(student) == gains_before &&
+        !student->query_skill("kuihua-mogong", 1), "leaving releases the interrupted lesson");
+    student->move(arena);
+    "/tests/control"->reset(1, ({}));
+    ask(student);
+    call_out("verify_random_refusal", 1);
+}
+
+void verify_existing() {
+    object other;
+
+    check(veteran->query_skill("kuihua-mogong", 1) == 400 &&
+        veteran->query_skill("pixie-jian", 1) == 300 && gains(veteran) == gains_before,
+        "existing magic keeps all four gains and its level unchanged");
+    student = make_student();
+    gains_before = gains(student);
+    student->set_skill("pixie-jian", 299);
+    ask(student);
+    check(!student->query_temp("teach_kh"), "299 remains below the threshold");
+    student->set_skill("pixie-jian", 300);
+    student->set("qi", 1999);
+    ask(student);
+    check(student->query_temp("test/unconscious") && !student->query_temp("teach_kh"),
+        "insufficient opening qi does not lock the student out");
+    student->set("qi", 100000);
+    ask(student);
+    other = make_student();
+    ask(other);
+    check(student->query_temp("teach_kh") && !other->query_temp("teach_kh") &&
+        other->query("qi") == 100000, "a second person cannot replace the active student");
+    student->move(new(ROOM));
+    call_out("verify_departure", 1);
+}
+
+void run(object room, function finish) {
+    arena = room;
+    done = finish;
+    teacher = new("/kungfu/class/riyue/dongfang/dongfang");
+    teacher->move(arena);
+    veteran = make_student();
+    veteran->set_skill("kuihua-mogong", 400);
+    gains_before = gains(veteran);
+    "/tests/control"->reset(0, ({}));
+    ask(veteran);
+    check(!veteran->query_temp("teach_kh") && veteran->query("qi") == 100000,
+        "existing magic does not start another lesson");
+    call_out("verify_existing", 1);
+}

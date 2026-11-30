@@ -1,14 +1,22 @@
 import assert from'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import{sha256,scanSource}from'./inventory.mjs';
-import{assertTeaching43Contract,assertTeaching43Counters,assertTeaching43Snapshots,readTeaching43Source}from'./teaching_43_contract.mjs';
+import{assertTeaching43Contract,assertTeaching43Counters,assertTeaching43Snapshots}from'./teaching_43_contract.mjs';
 export const kuihua43Group='teaching-43-kuihua';const path='kungfu/class/riyue/dongfang/dongfang.c',hash='d9ba06f99b73807fd37f6597f9f9ec47a4f3d334bd3ec07e04b977d8498af6b2';let canonical;
+// The archived measurement uses the pre-fix teacher, including failed-roll residue.
+export function readKuihua43Baseline(file) {
+    return execFileSync('git', ['show', 'afb18314040a472aa36a770f960ff43fdc91929e:' + file], {
+        cwd: fileURLToPath(new URL('../../../', import.meta.url)), encoding: 'utf8',
+    });
+}
 export function kuihua43Probe(source,file){
-    if(file!==path)return{sites:[]};assert.equal(sha256(source),hash);const fn=scanSource(source).functions.find(f=>f.name==='teach_kuihua');assert.ok(fn);
+    if(file!==path||sha256(source)!==hash)return{sites:[]};const fn=scanSource(source).functions.find(f=>f.name==='teach_kuihua');assert.ok(fn);
     const offset=source.indexOf('    if (environment(me)',fn.start);assert.ok(offset>fn.start&&offset<fn.end);
     return{sites:[{position:'offset',offset,function:fn.name,insert:'    "/tests/runner"->observe_kuihua43(this_object(), me, j, lv);\n'}]};
 }
 export function kuihua43Conditions(relations,readSource){
-    const s=readSource(path);assert.equal(sha256(s),hash);const fn=scanSource(s).functions.find(f=>f.name==='ask_kuihua'),entry={id:path+':'+fn.line+':ask_kuihua',path,sha256:hash,function:'ask_kuihua',line:fn.line,role:'teaching'};
+    const s=readSource(path);if(sha256(s)!==hash)return[];const fn=scanSource(s).functions.find(f=>f.name==='ask_kuihua'),entry={id:path+':'+fn.line+':ask_kuihua',path,sha256:hash,function:'ask_kuihua',line:fn.line,role:'teaching'};
     const sources=[path,'cmds/std/ask.c','feature/damage.c','feature/skill.c','feature/condition.c','inherit/char/char.c','clone/user/user.c'];
     return[{id:'teaching-43-kuihua-natural-conversion',stage:'school',method:'teaching',entry_id:entry.id,samples:100,status:'configured_not_executed',parameters:{
         collection_group:kuihua43Group,teaching_profile:kuihua43Group,teaching_kind:'natural-delayed-conversion',teacher:{path:'/'+path.slice(0,-2),id:'dongfang bubai',sha256:hash},
@@ -20,7 +28,7 @@ export function kuihua43Conditions(relations,readSource){
         expected:['observed','refused'],fighting:false,observe_seconds:30,not_applicable:'',note:'原ask与原2/3秒call_out，自然终态或30秒故障看门狗。food/water0为明确实验资源输入，保留真实心跳，无强制随机/手动回调/teach_kh/葵花注入。'}}];
 }
 export function validateKuihua43Record(raw,c){
-    canonical??=new Map(kuihua43Conditions({},readTeaching43Source).map(c=>[c.id,c]));assertTeaching43Contract(c,canonical.get(c.id));const p=c.parameters;
+    canonical??=new Map(kuihua43Conditions({},readKuihua43Baseline).map(c=>[c.id,c]));assertTeaching43Contract(c,canonical.get(c.id));const p=c.parameters;
     assert.equal(raw.teaching.length,1);const s=raw.teaching[0],b=s.before;assert.equal(s.command,p.action);assert.equal(s.command_accepted,1);assert.equal(s.teacher_program,p.teacher.path);
     assert.match(s.teacher,new RegExp('^'+p.teacher.path+'#\\d+$'));assert.equal(s.student,raw.before[0].object);assert.equal(s.message_scope,'receive_message_apply_input_not_full_transcript');
     assert.ok(Number.isFinite(s.elapsed)&&s.elapsed>=0&&s.elapsed<2);assert.deepEqual(b.skills,p.actor.skills);assert.deepEqual(b.learned,{});assert.deepEqual(b.mappings,{});assert.deepEqual(b.grants,{});

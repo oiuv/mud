@@ -15,10 +15,12 @@ const group = args.find(arg => arg.startsWith('--group='))?.slice('--group='.len
 // Freeze the audited revision so --before remains a useful negative control after commit.
 const auditBaseline = 'd43c418f';
 const repairBaseline = 'e54a7cd8847206c4e33581251c7dbaf4dda9bf3e';
+const kuihuaTeacher = 'kungfu/class/riyue/dongfang/dongfang.c';
 const actionNameSkills = ['sougu-yingzhua', 'huashan-jian', 'yunlong-shou', 'jimie-zhua',
     'yingzhua-gong', 'dulong-shenzhua', 'yintuoluo-zhua', 'chongling-jian', 'yunlong-zhua',
     'kongming-quan', 'raozhi-roujian', 'yinlong-bian', 'xuanxu-dao'];
 const baselineGroups = {
+    kuihua: [kuihuaTeacher],
     closeout: ['adm/npc/referee.c', 'kungfu/class/murong/murongbo.c', 'kungfu/skill/force/xun.c',
         ...actionNameSkills.map(name => 'kungfu/skill/' + name + '.c'),
         ...['xiaoao-jianghu', 'meinv-quan', 'dugu-jiujian', 'qinna-shibada', 'shaolin-tantui',
@@ -111,6 +113,7 @@ assert.ok(!before || !group, 'Choose --before or --group, not both');
 assert.notEqual(before, 'design_values', 'Use --before=design_fixes to compare the original action values');
 const stateGroups = ['yuxiao', 'cang', 'luoyan'];
 const baseline = before === 'shenghuo' ? '61d92f7c39449289f912c957d9d971daeccd775b'
+    : before === 'kuihua' ? '0756214e2354bb90567090e7135ee50446230f01'
     : ['canhe_action', 'tanzhi_action'].includes(before) ? 'af546461'
     : ['teaching', 'recruitment', 'state_cost', 'fields', 'npc_fixes', 'combat_cost', 'room_home',
         'array_remove', 'array_form', 'array_exit', 'last_ammo', 'design_fixes', 'closeout'].includes(before) ? repairBaseline
@@ -126,7 +129,7 @@ const put = (file, text) => {
 };
 const git = (directory, args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' })
     .split('\0').filter(Boolean);
-const teaching = !group && !before || ['teaching', 'recruitment', 'state_cost', 'fields', 'npc_fixes',
+const teaching = !group && !before || ['teaching', 'kuihua', 'recruitment', 'state_cost', 'fields', 'npc_fixes',
     'room_home', 'array_remove', 'array_remove_order', 'array_form', 'array_exit', 'last_ammo',
     'design_fixes', 'closeout'].includes(before || group);
 const connectedTarget = !group && !before || ['teaching', 'state_cost', 'npc_fixes', 'fields', 'design_fixes'].includes(before || group);
@@ -187,7 +190,7 @@ masterSource = masterSource.replace('string *epilog(int flag) { call_out("run", 
 put('tests/master.lpc', masterSource);
 for (const file of ['actor', 'control', 'combat', 'regression', 'state', 'shenghuo', 'sword',
     'canhe_action', 'tanzhi_action', 'teaching', 'recruitment', 'state_cost_fixes', 'field_fixes',
-    'npc_fixes', 'referee_probe', 'combat_cost_fixes', 'teaching_perform', 'home_actor', 'design_fixes'])
+    'npc_fixes', 'referee_probe', 'combat_cost_fixes', 'teaching_perform', 'home_actor', 'design_fixes', 'kuihua'])
     put('tests/' + file + '.lpc', source('tools/tests/martial_audit/' + file + '.lpc'));
 // Boundary spy only: effects execute actual skill/character/attribute/damage code.
 // Common combat resolution has its own real-driver suite; here record the exact
@@ -250,6 +253,13 @@ if (teaching) {
     put(command, production(command).replaceAll('random(', '"/tests/control"->roll('));
     const monk = 'kungfu/class/tianlongsi/kurong.c';
     put(monk, production(monk).replaceAll('random(', '"/tests/control"->roll('));
+}
+if (!before && !group || (before || group) === 'kuihua') {
+    const text = production(kuihuaTeacher);
+    const delays = /call_out\("teach_kuihua", [23],/g;
+    assert.equal([...text.matchAll(delays)].length, 2, 'Original kuihua timer sites');
+    put(kuihuaTeacher, text.replace(delays, 'call_out("teach_kuihua", 0,')
+        .replaceAll('random(', '"/tests/control"->roll('));
 }
 if (!group && !before || (before || group) === 'state_cost') {
     for (const file of ['kungfu/skill/longxiang/powerup.c', 'kungfu/skill/longxiang-gong/exert/powerup.c']) {
@@ -373,6 +383,13 @@ if (before) {
         assert.ok(!result.output.includes('TEST TRACE:'), 'A fixture exception is not a reproduced teaching defect');
         assert.ok(!/\b(?:error|warning):/i.test(diagnostics.replaceAll("WARNING: Platform doesn't support eval limit!", '')),
             'Teaching negative control must compile without diagnostics');
+    }
+    if (before === 'kuihua') {
+        assert.ok(result.output.includes('FAIL: kuihua existing magic keeps all four gains and its level unchanged'),
+            'Old conversion must award an existing student again');
+        assert.ok(!result.output.includes('TEST TRACE:') &&
+            !/\b(?:error|warning):/i.test(diagnostics.replaceAll("WARNING: Platform doesn't support eval limit!", '')),
+        'A compiler or fixture error is not evidence of repeat rewards');
     }
     if (before === 'recruitment') {
         for (const id of ['016', '018'])

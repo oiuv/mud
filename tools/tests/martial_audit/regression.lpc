@@ -343,11 +343,15 @@ void timed_middle() {
         "two tao users independently receive their delayed recoil");
 }
 
-void after_state_expiry() {
+void after_kuihua_teaching() {
     "/tests/npc_fixes"->run_timed(
         this_object(),
         (: call_other, "/tests/recruitment", "run", this_object() :)
     );
+}
+
+void after_state_expiry() {
+    "/tests/kuihua"->run(this_object(), (: after_kuihua_teaching :));
 }
 
 void timed_finish() {
@@ -433,6 +437,9 @@ int run_checks() {
                 "/tests/teaching"->run(this_object());
                 "/tests/teaching_perform"->run(this_object());
                 break;
+            case "kuihua":
+                "/tests/kuihua"->run(this_object(), (: call_other, master(), "finish" :));
+                return 1;
             case "recruitment": "/tests/recruitment"->run(this_object()); return 1;
             case "state_cost":
                 "/tests/state_cost_fixes"->run(this_object());
