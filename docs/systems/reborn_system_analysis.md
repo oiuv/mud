@@ -56,6 +56,7 @@ me->delete("family")      // 门派记录
 me->delete("couple")      // 家庭记录
 me->delete("brothers")    // 结拜兄弟
 me->delete("bunch")       // 帮派记录
+me->delete("guilty")      // 少林犯戒记录
 
 // 清除各种修炼状态
 me->delete("animaout")    // 元婴出世

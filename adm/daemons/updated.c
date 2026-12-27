@@ -459,6 +459,7 @@ void zhuan_player(object me) {
     me->delete("class");    // 称号记录
     me->delete("detach");   // 脱离记录
     me->delete("betrayer");  // 叛师记录
+    me->delete("guilty");   // 少林犯戒记录
     me->delete("long");     // 个人描述
     // 转世清除师承，不清除世家出身。
     restore_legacy_born_family(me);

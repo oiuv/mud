@@ -489,9 +489,11 @@ private void reborn_family() {
     actor->set("born_family", "关外胡家");
     actor->set("purename", "试客");
     actor->set("family", ([ "family_name": "关外胡家", "generation": 8, "master_id": "hu fei" ]));
+    actor->set("guilty", 3);
     UPDATE_D->zhuan_player(actor);
     check(actor->query("reborn/count") == 1 && actor->query("born_family") == "关外胡家" &&
         !actor->query("family"), "rebirth preserves family origin but clears apprenticeship");
+    check(!actor->query("guilty"), "rebirth clears the former shaolin guilt record");
     check(teachers["关外胡家"]->permit_recruit(actor), "new reborn can return to own family");
     check(
         !teachers["中原苗家"]->permit_recruit(actor),
